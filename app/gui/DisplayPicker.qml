@@ -9,6 +9,15 @@ NavigableDialog {
     property int defaultHeight
     property int defaultFps
     property int budgetKbps
+    readonly property int totalKbps: {
+        var total = 0
+        for (var i = 0; i < choices.count; i++) {
+            var row = choices.itemAt(i)
+            if (row && row.selected)
+                total += row.requestedKbps
+        }
+        return total
+    }
     property var targets: []
     readonly property real columnWidth: Math.floor((contentWidth - 152) / 4)
     readonly property bool valid: {
@@ -80,7 +89,7 @@ NavigableDialog {
             spacing: 4
             Label { width: 124; text: qsTr("Display") }
             Repeater {
-                model: [qsTr("Width"), qsTr("Height"), qsTr("FPS"), qsTr("Kbps cap")]
+                model: [qsTr("Width"), qsTr("Height"), qsTr("FPS"), qsTr("Kbps")]
                 Label { width: dialog.columnWidth; text: modelData; elide: Text.ElideRight }
             }
         }
@@ -103,6 +112,10 @@ NavigableDialog {
                     Column {
                         id: row
                         spacing: 4
+                        readonly property int requestedKbps: {
+                            var field = inputs.count === 4 ? inputs.itemAt(3) : null
+                            return field && field.text.length ? Number(field.text) : dialog.budgetKbps
+                        }
                         readonly property int device: modelData
                         readonly property bool selected: check.order > 0
                         readonly property bool valid: {
@@ -220,7 +233,8 @@ NavigableDialog {
             wrapMode: Text.Wrap
             text: dialog.selection.length && !dialog.valid
                   ? qsTr("Use even dimensions from 256 to 8192, 10–9999 FPS and 500–500000 Kbps.")
-                  : qsTr("Blank fields use global settings. Displays share %1 Kbps including overhead. Caps scale down proportionally if needed.").arg(dialog.budgetKbps)
+                  : qsTr("Each display has its own budget. Blank fields use global settings. Total: %1 Mbps.").arg(dialog.totalKbps / 1000) +
+                    (dialog.totalKbps > 800000 ? " " + qsTr("Above the 800 Mbps video pacing limit.") : "")
         }
         Label {
             width: parent.width

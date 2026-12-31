@@ -103,6 +103,7 @@ Item {
             dialog.toggleDevice(0)
             dialog.toggleDevice(2)
             dialog.toggleDevice(0)
+            compare(dialog.totalKbps, 540000)
             verify(width.enabled)
             compare(first.order, 2)
             compare(second.order, 1)
@@ -115,6 +116,7 @@ Item {
             cap.text = "500001"
             verify(!dialog.valid)
             cap.text = "350000"
+            compare(dialog.totalKbps, 390000)
             verify(dialog.valid)
             dialog.accept()
             tryCompare(dialog, "visible", false)

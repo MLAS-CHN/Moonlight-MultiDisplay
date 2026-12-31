@@ -112,13 +112,15 @@ def run(executable, case, encoded=None):
                     if legacy:
                         assert "multivideo" not in body
                     elif single:
+                        assert "x-ml-video.configuredBitrateKbps:30000 " in body
                         assert "a=x-ml-multivideo.streamCount:1 " in body and "x-nv-video[1]" not in body
                     else:
                         for field in ("x-ml-multivideo.version:1", "x-ml-multivideo.streamCount:2",
                                       "x-nv-video[1].clientViewportWd:640", "x-nv-video[1].maxFPS:30",
                                       "x-nv-vqos[0].bw.maximumBitrateKbps:30000",
                                       "x-nv-vqos[1].bw.maximumBitrateKbps:10000",
-                                      "x-ml-video.configuredBitrateKbps:25000"):
+                                      "x-ml-multivideo.independentBitrate:1",
+                                      "x-ml-video.configuredBitrateKbps:40000"):
                             assert body.count("a=" + field + " \r\n") == 1, field
                 else:
                     assert method == command
