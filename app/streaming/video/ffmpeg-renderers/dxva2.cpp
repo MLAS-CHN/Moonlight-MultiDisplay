@@ -1002,9 +1002,7 @@ void DXVA2Renderer::renderFrame(AVFrame *frame)
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
                      "Clear() failed: %x",
                      hr);
-        SDL_Event event;
-        event.type = SDL_RENDER_DEVICE_RESET;
-        SDL_PushEvent(&event);
+        pushVideoEvent(SDL_CODE_VIDEO_RESET, LiGetVideoStreamIndex());
         return;
     }
 
@@ -1013,9 +1011,7 @@ void DXVA2Renderer::renderFrame(AVFrame *frame)
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
                      "BeginScene() failed: %x",
                      hr);
-        SDL_Event event;
-        event.type = SDL_RENDER_DEVICE_RESET;
-        SDL_PushEvent(&event);
+        pushVideoEvent(SDL_CODE_VIDEO_RESET, LiGetVideoStreamIndex());
         return;
     }
 
@@ -1040,9 +1036,7 @@ void DXVA2Renderer::renderFrame(AVFrame *frame)
                          "StretchRect() failed: %x",
                          hr);
             m_Device->EndScene();
-            SDL_Event event;
-            event.type = SDL_RENDER_DEVICE_RESET;
-            SDL_PushEvent(&event);
+            pushVideoEvent(SDL_CODE_VIDEO_RESET, LiGetVideoStreamIndex());
             return;
         }
     }
@@ -1057,9 +1051,7 @@ void DXVA2Renderer::renderFrame(AVFrame *frame)
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
                      "EndScene() failed: %x",
                      hr);
-        SDL_Event event;
-        event.type = SDL_RENDER_DEVICE_RESET;
-        SDL_PushEvent(&event);
+        pushVideoEvent(SDL_CODE_VIDEO_RESET, LiGetVideoStreamIndex());
         return;
     }
 
@@ -1075,9 +1067,7 @@ void DXVA2Renderer::renderFrame(AVFrame *frame)
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
                      "PresentEx() failed: %x",
                      hr);
-        SDL_Event event;
-        event.type = SDL_RENDER_DEVICE_RESET;
-        SDL_PushEvent(&event);
+        pushVideoEvent(SDL_CODE_VIDEO_RESET, LiGetVideoStreamIndex());
         return;
     }
 }

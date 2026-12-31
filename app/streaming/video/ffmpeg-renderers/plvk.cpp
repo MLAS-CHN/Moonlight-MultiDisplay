@@ -994,9 +994,7 @@ bool PlVkRenderer::waitToRender()
     if (pl_gpu_is_failed(m_Vulkan->gpu)) {
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
                      "GPU is in failed state. Recreating renderer.");
-        SDL_Event event;
-        event.type = SDL_RENDER_DEVICE_RESET;
-        SDL_PushEvent(&event);
+        pushVideoEvent(SDL_CODE_VIDEO_RESET, LiGetVideoStreamIndex());
         return true;
     }
 
@@ -1004,9 +1002,7 @@ bool PlVkRenderer::waitToRender()
     // or resize it, and a device reset has already been requested, so skip this
     // frame and let the main thread recreate the renderer.
     if (m_Swapchain == nullptr) {
-        SDL_Event event;
-        event.type = SDL_RENDER_DEVICE_RESET;
-        SDL_PushEvent(&event);
+        pushVideoEvent(SDL_CODE_VIDEO_RESET, LiGetVideoStreamIndex());
         return true;
     }
 
@@ -1123,9 +1119,7 @@ void PlVkRenderer::renderFrame(AVFrame *frame)
         if (!pl_swapchain_submit_frame(m_Swapchain)) {
             SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
                          "pl_swapchain_submit_frame() failed");
-            SDL_Event event;
-            event.type = SDL_RENDER_DEVICE_RESET;
-            SDL_PushEvent(&event);
+            pushVideoEvent(SDL_CODE_VIDEO_RESET, LiGetVideoStreamIndex());
         }
         return;
     }
@@ -1225,9 +1219,7 @@ void PlVkRenderer::renderFrame(AVFrame *frame)
                      "pl_swapchain_submit_frame() failed");
 
         // Recreate the renderer
-        SDL_Event event;
-        event.type = SDL_RENDER_DEVICE_RESET;
-        SDL_PushEvent(&event);
+        pushVideoEvent(SDL_CODE_VIDEO_RESET, LiGetVideoStreamIndex());
         goto UnmapExit;
     }
 
@@ -1251,9 +1243,7 @@ void PlVkRenderer::renderFrame(AVFrame *frame)
                         (unsigned long long)queueDelayUs);
             if (!createSwapchain(2)) {
                 // Recreate the renderer
-                SDL_Event event;
-                event.type = SDL_RENDER_DEVICE_RESET;
-                SDL_PushEvent(&event);
+                pushVideoEvent(SDL_CODE_VIDEO_RESET, LiGetVideoStreamIndex());
                 goto UnmapExit;
             }
 

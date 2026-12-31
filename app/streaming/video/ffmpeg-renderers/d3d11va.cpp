@@ -836,9 +836,7 @@ bool D3D11VARenderer::waitToRender()
                              "D3D11 device removed while waiting to render: %x",
                              reason);
 
-                SDL_Event event;
-                event.type = SDL_RENDER_DEVICE_RESET;
-                SDL_PushEvent(&event);
+                pushVideoEvent(SDL_CODE_VIDEO_RESET, LiGetVideoStreamIndex());
             }
             return false;
         }
@@ -847,9 +845,7 @@ bool D3D11VARenderer::waitToRender()
                          "WaitForSingleObject(m_FrameWaitableObject) failed: %lu (err=%lu)",
                          result, GetLastError());
 
-            SDL_Event event;
-            event.type = SDL_RENDER_DEVICE_RESET;
-            SDL_PushEvent(&event);
+            pushVideoEvent(SDL_CODE_VIDEO_RESET, LiGetVideoStreamIndex());
             SDL_Delay(10);
             return false;
         }
@@ -959,9 +955,7 @@ void D3D11VARenderer::renderFrame(AVFrame* frame)
                      hr);
 
         // The card may have been removed or crashed. Reset the decoder.
-        SDL_Event event;
-        event.type = SDL_RENDER_DEVICE_RESET;
-        SDL_PushEvent(&event);
+        pushVideoEvent(SDL_CODE_VIDEO_RESET, LiGetVideoStreamIndex());
         return;
     }
 

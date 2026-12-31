@@ -118,7 +118,7 @@ void SdlInputHandler::handleMouseMotionEvent(SDL_MouseMotionEvent* event)
     Sint32 x = event->x, y = event->y, xrel = event->xrel, yrel = event->yrel;
     SDL_Event nextEvent;
     while (SDL_PeepEvents(&nextEvent, 1, SDL_PEEKEVENT, SDL_FIRSTEVENT, SDL_LASTEVENT) > 0 &&
-           nextEvent.type == SDL_MOUSEMOTION) {
+           nextEvent.type == SDL_MOUSEMOTION && nextEvent.motion.windowID == event->windowID) {
         SDL_PeepEvents(&nextEvent, 1, SDL_GETEVENT, SDL_FIRSTEVENT, SDL_LASTEVENT);
         event = &nextEvent.motion;
 

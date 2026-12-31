@@ -783,9 +783,7 @@ void EGLRenderer::renderFrame(AVFrame* frame)
             // maximized mode by dragging the window down on GNOME 42 using
             // XWayland. Other strategies like calling glGetError() don't seem
             // to be able to detect this situation for some reason.
-            SDL_Event event;
-            event.type = SDL_RENDER_DEVICE_RESET;
-            SDL_PushEvent(&event);
+            pushVideoEvent(SDL_CODE_VIDEO_RESET, LiGetVideoStreamIndex());
 
             return;
         }

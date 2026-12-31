@@ -287,9 +287,11 @@ SdlInputHandler::~SdlInputHandler()
 #endif
 }
 
-void SdlInputHandler::setWindow(SDL_Window *window)
+void SdlInputHandler::setWindow(SDL_Window* window, int streamWidth, int streamHeight)
 {
     m_Window = window;
+    m_StreamWidth = streamWidth;
+    m_StreamHeight = streamHeight;
 }
 
 void SdlInputHandler::notifyFocusLost()

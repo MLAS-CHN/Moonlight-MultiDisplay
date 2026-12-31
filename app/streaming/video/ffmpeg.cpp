@@ -1799,7 +1799,8 @@ int FFmpegVideoDecoder::decoderThreadProcThunk(void *context)
 }
 
 void FFmpegVideoDecoder::decoderThreadProc()
-{    if (!LiSelectVideoStream(m_StreamIndex)) {
+{
+    if (!LiSelectVideoStream(m_StreamIndex)) {
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Invalid decoder stream %d", m_StreamIndex);
         return;
     }
@@ -2024,9 +2025,7 @@ void FFmpegVideoDecoder::decoderThreadProc()
                         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
                                      "Resetting decoder due to consistent failure");
 
-                        SDL_Event event;
-                        event.type = SDL_RENDER_DEVICE_RESET;
-                        SDL_PushEvent(&event);
+                        pushVideoEvent(SDL_CODE_VIDEO_RESET, LiGetVideoStreamIndex());
 
                         // Don't consume any additional data
                         SDL_AtomicSet(&m_DecoderThreadShouldQuit, 1);
@@ -2160,9 +2159,7 @@ int FFmpegVideoDecoder::submitDecodeUnit(PDECODE_UNIT du)
             SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
                          "Resetting decoder due to consistent failure");
 
-            SDL_Event event;
-            event.type = SDL_RENDER_DEVICE_RESET;
-            SDL_PushEvent(&event);
+            pushVideoEvent(SDL_CODE_VIDEO_RESET, LiGetVideoStreamIndex());
 
             // Don't consume any additional data
             SDL_AtomicSet(&m_DecoderThreadShouldQuit, 1);

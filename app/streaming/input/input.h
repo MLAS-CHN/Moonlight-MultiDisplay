@@ -142,7 +142,7 @@ public:
 
     ~SdlInputHandler();
 
-    void setWindow(SDL_Window* window);
+    void setWindow(SDL_Window* window, int streamWidth, int streamHeight);
 
     void handleKeyEvent(SDL_KeyboardEvent* event);
 

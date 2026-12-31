@@ -1,6 +1,7 @@
 #pragma once
 
 #include <atomic>
+#include <memory>
 
 #include <QSemaphore>
 #include <QQuickWindow>
@@ -21,9 +22,11 @@ class Session : public QObject
     friend class SdlInputHandler;
     friend class DeferredSessionCleanupTask;
     friend class AsyncConnectionStartThread;
+    friend class SessionVideoTest;
 
 public:
-    explicit Session(QSharedPointer<NvComputer> computer, NvApp& app, StreamingPreferences *preferences = nullptr);
+    explicit Session(QSharedPointer<NvComputer> computer, NvApp& app, StreamingPreferences *preferences = nullptr,
+                     QVector<NvDisplayRequest> displays = {0});
     virtual ~Session();
 
     Q_INVOKABLE bool initialize(QQuickWindow* qtWindow);
@@ -43,7 +46,7 @@ public:
 
     Overlay::OverlayManager& getOverlayManager()
     {
-        return m_OverlayManager;
+        return view().overlay;
     }
 
     void flushWindowEvents();
@@ -86,7 +89,7 @@ private:
 
     int getAudioRendererCapabilities(int audioConfiguration);
 
-    void getWindowDimensions(int desiredWidth, int desiredHeight, bool onlyPixelPerfect,
+    int getWindowDimensions(int desiredWidth, int desiredHeight, bool onlyPixelPerfect,
                              int& x, int& y,
                              int& width, int& height);
 
@@ -161,9 +164,23 @@ private:
     AUDIO_RENDERER_CALLBACKS m_AudioCallbacks;
     QSharedPointer<NvComputer> m_Computer;
     NvApp m_App;
-    SDL_Window* m_Window;
-    IVideoDecoder* m_VideoDecoder;
-    SDL_mutex* m_DecoderLock;
+    struct VideoView {
+        SDL_Window* window = nullptr;
+        IVideoDecoder* decoder = nullptr;
+        SDL_mutex* lock = SDL_CreateMutex();
+        Overlay::OverlayManager overlay;
+        int format = 0;
+        int width = 0;
+        int height = 0;
+        int fps = 0;
+        int displayIndex = -1;
+        int flushDepth = 0;
+
+        ~VideoView() { SDL_DestroyMutex(lock); }
+    };
+    const QVector<NvDisplayRequest> m_Displays;
+    std::unique_ptr<VideoView[]> m_Views;
+    VideoView& view() { return m_Views[LiGetVideoStreamIndex()]; }
     std::atomic<bool> m_AudioMuted;
     Uint32 m_FullScreenFlag;
     QQuickWindow* m_QtWindow;
@@ -171,17 +188,11 @@ private:
     int m_TerminationErrorCode;
     SdlInputHandler* m_InputHandler;
     int m_MouseEmulationRefCount;
-    int m_FlushingWindowEventsRef;
     QStringList m_LaunchWarnings;
     bool m_ShouldExit;
 
     bool m_AsyncConnectionSuccess;
     int m_PortTestResults;
-
-    int m_ActiveVideoFormat;
-    int m_ActiveVideoWidth;
-    int m_ActiveVideoHeight;
-    int m_ActiveVideoFrameRate;
 
     OpusMSDecoder* m_OpusDecoder;
     IAudioRenderer* m_AudioRenderer;
@@ -189,8 +200,6 @@ private:
     OPUS_MULTISTREAM_CONFIGURATION m_OriginalAudioConfig;
     int m_AudioSampleCount;
     Uint32 m_DropAudioEndTime;
-
-    Overlay::OverlayManager m_OverlayManager;
 
     static CONNECTION_LISTENER_CALLBACKS k_ConnCallbacks;
     static Session* s_ActiveSession;
