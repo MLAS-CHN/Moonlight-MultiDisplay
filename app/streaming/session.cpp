@@ -1905,6 +1905,10 @@ bool Session::startConnectionAsync()
         }
     }
 
+    if (m_StreamConfig.videoStreamCount > 1 && (m_VideoCallbacks.capabilities & CAPABILITY_PULL_RENDERER)) {
+        m_VideoCallbacks.capabilities |= CAPABILITY_DEFER_VIDEO_PING;
+    }
+
     int err = LiStartConnection(&hostInfo, &m_StreamConfig, &k_ConnCallbacks,
                                 &m_VideoCallbacks, &m_AudioCallbacks,
                                 NULL, 0, NULL, 0);
@@ -2188,6 +2192,7 @@ void Session::exec()
     m_IsFullScreen = enteredFullscreen;
 
     bool needsFirstEnterCapture = false;
+    bool waitingForDecoders = (m_VideoCallbacks.capabilities & CAPABILITY_DEFER_VIDEO_PING) != 0;
     bool needsPostDecoderCreationCapture = false;
 
     // Avoid capturing the mouse initially for windowed relative mode.
@@ -2542,8 +2547,18 @@ void Session::exec()
                 }
             }
 
-            // Request an IDR frame to complete the reset
-            LiRequestIdrFrame();
+            if (waitingForDecoders) {
+                // Each encoder starts with an IDR. Avoid requesting another
+                // while the other windows are still creating their decoders.
+                if (std::all_of(m_Views.get(), m_Views.get() + m_Displays.size(),
+                                [](const VideoView& v) { return v.decoder != nullptr; })) {
+                    waitingForDecoders = false;
+                    LiNotifyVideoRenderersReady();
+                }
+            }
+            else {
+                LiRequestIdrFrame();
+            }
 
             // Set HDR mode. We may miss the callback if we're in the middle
             // of recreating our decoder at the time the HDR transition happens.

@@ -1,5 +1,7 @@
 """Drive the common-c loopback client with issued ports unrelated to the RTSP port."""
 import contextlib
+import select
+import threading
 import socket
 import struct
 import subprocess
@@ -17,7 +19,7 @@ def frame(index, part=0, count=1):
 def run(executable, case, encoded=None):
     legacy = case == "legacy"
     single = case == "single-secondary"
-    reject = case not in ("legacy", "success", "rollback", "single-secondary")
+    reject = case not in ("legacy", "success", "rollback", "single-secondary", "deferred")
     with contextlib.ExitStack() as stack:
         def bind(kind):
             sock = stack.enter_context(socket.socket(socket.AF_INET, kind))
@@ -32,7 +34,7 @@ def run(executable, case, encoded=None):
         tokens = ["0123456789ABCDEF", "FEDCBA9876543210"]
         proc = stack.enter_context(subprocess.Popen(
             [executable, str(listener.getsockname()[1]), "reject" if reject else case],
-            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True))
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True))
         stack.callback(lambda: proc.kill() if proc.poll() is None else None)
         control_port = int(proc.stdout.readline())
         count = 1 if legacy or single else 2
@@ -124,6 +126,14 @@ def run(executable, case, encoded=None):
             if last:
                 break
         if not reject and case != "rollback":
+            if case == "deferred":
+                watchdog = threading.Timer(10, proc.kill)
+                watchdog.start()
+                stack.callback(watchdog.cancel)
+                assert any(line.strip() == "waiting-for-renderers" for line in proc.stdout)
+                assert not select.select(video, [], [], 0.2)[0], "PING before decoder readiness"
+                proc.stdin.write("R\n")
+                proc.stdin.flush()
             peers = []
             for i in range(count):
                 data, peer = video[i].recvfrom(64)
@@ -136,7 +146,6 @@ def run(executable, case, encoded=None):
                 else:
                     video[i].sendto(frame(i), peers[i])
             if encoded:
-                import threading
                 watchdog = threading.Timer(15, proc.kill)
                 watchdog.start()
                 stack.callback(watchdog.cancel)
@@ -159,6 +168,13 @@ def run(executable, case, encoded=None):
                 for part in (0, 2, 1):
                     for i in reversed(range(count)):
                         video[i].sendto(frame(i, part, 3), peers[i])
+                if case == "deferred":
+                    # Hold the first IDR in the decoder while 20 frames arrive.
+                    for number in range(2, 22):
+                        packet = bytearray(frame(0))
+                        struct.pack_into("!HI", packet, 2, number + 1, 90000 + 1500 * (number - 1))
+                        struct.pack_into("<II", packet, 16, (number + 1) << 8, number)
+                        video[0].sendto(packet, peers[0])
         output, _ = proc.communicate(timeout=15 if encoded else 6)
         if encoded:
             print(output.rstrip())
@@ -171,7 +187,7 @@ if __name__ == "__main__":
         from pathlib import Path
         run(sys.argv[1], "success", [Path(path).read_bytes() for path in sys.argv[2:]])
         sys.exit(0)
-    for scenario in ("success", "legacy", "single-secondary", "rollback", "offline", "missing-version", "duplicate-mask",
+    for scenario in ("success", "deferred", "legacy", "single-secondary", "rollback", "offline", "missing-version", "duplicate-mask",
                      "bad-port", "missing-port", "duplicate-port", "duplicate-token", "wrong-stream",
                      "wrong-monitor", "duplicate-header", "audio-port", "audio-token", "control-port",
                      "control-audio", "control-video", "control-session", "control-data"):

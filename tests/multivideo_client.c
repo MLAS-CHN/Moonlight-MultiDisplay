@@ -131,6 +131,7 @@ int main(int argc, char** argv) {
     RtspPortNumber = (uint16_t)atoi(argv[1]);
     bool legacy = !strcmp(argv[2], "legacy");
     bool single = !strcmp(argv[2], "single-secondary");
+    bool deferred = !strcmp(argv[2], "deferred");
     failSecond = !strcmp(argv[2], "rollback");
     StreamConfig.videoStreamCount = legacy ? 0 : single ? 1 : 2;
     StreamConfig.videoStreams[0] = (LI_VIDEO_TRACK){2, 1280, 720, 60, 5994, 30000, &StreamConfig.videoStreams[0]};
@@ -147,6 +148,7 @@ int main(int argc, char** argv) {
     SERVER_INFORMATION host = {0};
     host.serverCodecModeSupport = SCM_AV1_MAIN8;
     VideoCallbacks.capabilities = CAPABILITY_PULL_RENDERER;
+    if (deferred || failSecond || single) VideoCallbacks.capabilities |= CAPABILITY_DEFER_VIDEO_PING;
     if (!legacy) VideoCallbacks.capabilities |= CAPABILITY_REFERENCE_FRAME_INVALIDATION_AV1;
     VideoCallbacks.setup = setup;
     VideoCallbacks.start = start;
@@ -202,6 +204,13 @@ int main(int argc, char** argv) {
         }
         initializeVideoStream();
         rc = startVideoStream(&StreamConfig.videoStreams[0], 0);
+        if (deferred) {
+            assert(rc == 0);
+            puts("waiting-for-renderers");
+            fflush(stdout);
+            assert(getchar() == 'R');
+            LiNotifyVideoRenderersReady();
+        }
         if (failSecond) {
             assert(rc == -42 && started == 1 && stopped == 1 && cleaned == 1);
         }
@@ -229,6 +238,19 @@ int main(int argc, char** argv) {
                     }
                 }
                 assert(offset == unit->fullLength);
+                if (deferred && i == 0) {
+                    while (LiGetPendingVideoFrames() < 20) {
+                        assert(PltGetMillis() < deadline);
+                        PltSleepMs(1);
+                    }
+                    LiCompleteVideoFrame(handle, DR_OK);
+                    for (int number = 2; number <= 21; number++) {
+                        assert(LiPollNextVideoFrame(&handle, &unit));
+                        assert(unit->frameNumber == number);
+                        LiCompleteVideoFrame(handle, DR_OK);
+                    }
+                    continue;
+                }
                 LiCompleteVideoFrame(handle, DR_OK);
                 RTP_VIDEO_STATS stats;
                 LiGetRTPVideoStats(&stats);
