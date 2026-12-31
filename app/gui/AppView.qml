@@ -3,6 +3,7 @@ import QtQuick.Controls 2.2
 import QtQuick.Controls.Material 2.2
 
 import AppModel 1.0
+import StreamingPreferences 1.0
 import ComputerManager 1.0
 import SdlGamepadKeyNavigation 1.0
 
@@ -66,6 +67,60 @@ CenteredGridView {
     }
 
     model: appModel
+
+    function startOnDisplays(appId, appName, selection, settings, quitExistingApp) {
+        if (appGrid.StackView.status !== StackView.Active)
+            return
+
+        var runningId = appModel.getRunningAppId()
+        if (runningId !== 0 && runningId !== appId) {
+            if (quitExistingApp) {
+                quitAppDialog.appName = appModel.getRunningAppName()
+                quitAppDialog.segueToStream = true
+                quitAppDialog.nextAppName = appName
+                quitAppDialog.nextAppId = appId
+                quitAppDialog.nextMonitorIds = selection
+                quitAppDialog.nextDisplaySettings = settings
+                quitAppDialog.open()
+            }
+            return
+        }
+
+        var session = appModel.createSessionForApp(appId, selection, settings)
+        if (session !== null) {
+            stackView.push(Qt.createComponent("StreamSegue.qml"), {
+                               "appName": appName, "session": session, "isResume": runningId === appId
+                           })
+        } else {
+            selectionChangedDialog.open()
+        }
+    }
+
+    NavigableMessageDialog {
+        id: selectionChangedDialog
+        text: qsTr("The selected app or display is no longer available. Please select again.")
+        standardButtons: Dialog.Ok
+    }
+
+    NavigableMessageDialog {
+        id: noDisplayDialog
+        text: qsTr("No configured displays are online on this PC.")
+        standardButtons: Dialog.Ok
+    }
+
+    DisplayPicker {
+        id: displayDialog
+        property int appId
+        property string appName
+        property bool quitExisting
+        defaultWidth: StreamingPreferences.width
+        defaultHeight: StreamingPreferences.height
+        defaultFps: StreamingPreferences.fps
+        budgetKbps: StreamingPreferences.bitrateKbps
+        onPicked: function(selection, settings) {
+            appGrid.startOnDisplays(appId, appName, selection, settings, quitExisting)
+        }
+    }
 
     delegate: NavigableItemDelegate {
         width: 220; height: 287;
@@ -201,24 +256,20 @@ CenteredGridView {
             }
 
             var runningId = appModel.getRunningAppId()
-            if (runningId !== 0 && runningId !== model.appid) {
-                if (quitExistingApp) {
-                    quitAppDialog.appName = appModel.getRunningAppName()
-                    quitAppDialog.segueToStream = true
-                    quitAppDialog.nextAppName = model.name
-                    quitAppDialog.nextAppId = model.appid
-                    quitAppDialog.open()
-                }
-
+            if (!quitExistingApp && runningId !== 0 && runningId !== model.appid)
                 return
-            }
 
-            var component = Qt.createComponent("StreamSegue.qml")
-            stackView.push(component, {
-                               "appName": model.name,
-                               "session": appModel.createSessionForApp(model.appid),
-                               "isResume": runningId === model.appid
-                           })
+            var devices = appModel.availableMonitors()
+            if (!devices.length) {
+                noDisplayDialog.open()
+            } else if (devices.length === 1 && devices[0] === 0 && !appModel.hasMultipleMonitors()) {
+                appGrid.startOnDisplays(model.appid, model.name, [0], {}, quitExistingApp)
+            } else {
+                displayDialog.appId = model.appid
+                displayDialog.appName = model.name
+                displayDialog.quitExisting = quitExistingApp
+                displayDialog.choose(devices, appModel.displaySettings())
+            }
         }
 
         onClicked: {
@@ -349,6 +400,8 @@ CenteredGridView {
         property bool segueToStream : false
         property string nextAppName: ""
         property int nextAppId: 0
+        property var nextMonitorIds: [0]
+        property var nextDisplaySettings: ({})
         text:qsTr("Are you sure you want to quit %1? Any unsaved progress will be lost.").arg(appName)
         standardButtons: Dialog.Yes | Dialog.No
 
@@ -356,7 +409,7 @@ CenteredGridView {
             var component = Qt.createComponent("QuitSegue.qml")
             var params = {"appName": appName, "quitRunningAppFn": function() { appModel.quitRunningApp() }}
             if (segueToStream) {
-                var nextSession = appModel.createSessionForApp(nextAppId)
+                var nextSession = appModel.createSessionForApp(nextAppId, nextMonitorIds, nextDisplaySettings)
                 if (nextSession !== null) {
                     // Store the session and app name if we're going to stream after
                     // successfully quitting the old app.
@@ -364,8 +417,8 @@ CenteredGridView {
                     params.nextSession = nextSession
                 }
                 else {
-                    params.nextAppName = null
-                    params.nextSession = null
+                    selectionChangedDialog.open()
+                    return
                 }
             }
             else {

@@ -1,5 +1,6 @@
 #include "appmodel.h"
 
+#include <QSettings>
 #include <utility>
 
 AppModel::AppModel(QObject *parent)
@@ -59,12 +60,85 @@ QString AppModel::getRunningAppName()
     return nullptr;
 }
 
-Session* AppModel::createSessionForApp(int appId)
+QVariantList AppModel::availableMonitors() const
 {
+    QReadLocker lock(&m_Computer->lock);
+    const auto& monitors = m_Computer->monitors;
+    QVariantList devices;
+    for (int i = 0; i < monitors.count; i++) {
+        if (monitors.isAvailable(i)) {
+            devices.append(i);
+        }
+    }
+    return devices;
+}
+
+bool AppModel::hasMultipleMonitors() const
+{
+    QReadLocker lock(&m_Computer->lock);
+    return m_Computer->monitors.version == 1 && m_Computer->monitors.count > 1;
+}
+
+QString AppModel::displaySettingsKey() const
+{
+    QReadLocker lock(&m_Computer->lock);
+    return QStringLiteral("displaySettings/") + QString::fromLatin1(m_Computer->uuid.toUtf8().toHex());
+}
+
+QVariantMap AppModel::displaySettings() const
+{
+    QSettings settings;
+    settings.beginGroup(displaySettingsKey());
+    QVariantMap result;
+    for (int i = 0; i < LI_MAX_VIDEO_STREAMS; i++) {
+        const auto key = QString::number(i);
+        NvDisplayRequest display(i);
+        if (settings.contains(key) && display.load(settings.value(key).toMap())) {
+            result.insert(key, display.settings());
+        }
+    }
+    return result;
+}
+
+Session* AppModel::createSessionForApp(int appId, const QVariantList& devices, const QVariantMap& settings)
+{
+    if (devices.isEmpty() || devices.size() > LI_MAX_VIDEO_STREAMS) {
+        return nullptr;
+    }
+    QVector<NvDisplayRequest> selection;
+    for (const auto& device : devices) {
+        bool ok;
+        int id = device.toInt(&ok);
+        NvDisplayRequest display(id);
+        if (!ok || !display.load(settings.value(QString::number(id)).toMap())) {
+            return nullptr;
+        }
+        selection.append(display);
+    }
+    {
+        QReadLocker lock(&m_Computer->lock);
+        if (!m_Computer->monitors.acceptsSelection(selection)) {
+            return nullptr;
+        }
+    }
     for (const NvApp& candidate : std::as_const(m_AllApps)) {
         if (candidate.id == appId) {
+            QSettings saved;
+            saved.beginGroup(displaySettingsKey());
+            for (const auto& display : std::as_const(selection)) {
+                const auto key = QString::number(display.id);
+                if (!settings.contains(key)) {
+                    continue;
+                }
+                if (display.width || display.height || display.fps || display.bitrateKbps) {
+                    saved.setValue(key, display.settings());
+                }
+                else {
+                    saved.remove(key);
+                }
+            }
             NvApp app = candidate;
-            return new Session(m_Computer, app);
+            return new Session(m_Computer, app, nullptr, selection);
         }
     }
 

@@ -10,6 +10,7 @@
 class AppModel : public QAbstractListModel
 {
     Q_OBJECT
+    friend class SessionVideoTest;
 
     enum Roles
     {
@@ -28,7 +29,10 @@ public:
     // Must be called before any QAbstractListModel functions
     Q_INVOKABLE void initialize(ComputerManager* computerManager, QString computerUuid, bool showHiddenGames);
 
-    Q_INVOKABLE Session* createSessionForApp(int appId);
+    Q_INVOKABLE QVariantList availableMonitors() const;
+    Q_INVOKABLE bool hasMultipleMonitors() const;
+    Q_INVOKABLE QVariantMap displaySettings() const;
+    Q_INVOKABLE Session* createSessionForApp(int appId, const QVariantList& devices, const QVariantMap& settings);
 
     Q_INVOKABLE int getDirectLaunchAppIndex();
 
@@ -57,6 +61,8 @@ signals:
     void computerLost();
 
 private:
+    QString displaySettingsKey() const;
+
     void updateAppList(QVector<NvApp> newList);
 
     QVector<NvApp> getVisibleApps(const QVector<NvApp>& appList);
