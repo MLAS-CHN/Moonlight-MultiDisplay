@@ -499,6 +499,12 @@ win32:CONFIG(release, debug|release): LIBS += -L$$OUT_PWD/../moonlight-common-c/
 else:win32:CONFIG(debug, debug|release): LIBS += -L$$OUT_PWD/../moonlight-common-c/debug/ -lmoonlight-common-c
 else:unix: LIBS += -L$$OUT_PWD/../moonlight-common-c/ -lmoonlight-common-c
 
+# nmake needs a file dependency to relink after changes confined to common-c.
+win32:msvc {
+    CONFIG(release, debug|release): PRE_TARGETDEPS += $$OUT_PWD/../moonlight-common-c/release/moonlight-common-c.lib
+    else: PRE_TARGETDEPS += $$OUT_PWD/../moonlight-common-c/debug/moonlight-common-c.lib
+}
+
 config_SL:!disable-prebuilts {
     # Link our static OpenSSL after moonlight-common-c so GNU ld resolves
     # OpenSSL symbols referenced by libmoonlight-common-c.a. Pass explicit
