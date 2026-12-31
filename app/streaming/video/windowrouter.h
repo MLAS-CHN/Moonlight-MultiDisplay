@@ -3,6 +3,7 @@
 #include "decoder.h"
 
 #include <array>
+#include <QVector>
 
 #define SDL_CODE_FLUSH_WINDOW_EVENT_BARRIER 100
 
@@ -11,6 +12,93 @@ class VideoWindowRouter
 {
 public:
     using Tiles = std::array<SDL_Rect, LI_MAX_VIDEO_STREAMS>;
+
+    struct Display {
+        QString key;
+        SDL_Rect bounds;
+        int index;
+    };
+
+    static QVector<Display> displays()
+    {
+        QVector<Display> result;
+        const int count = SDL_GetNumVideoDisplays();
+        for (int i = 0; i < count; i++) {
+            SDL_Rect bounds;
+            if (SDL_GetDisplayBounds(i, &bounds) != 0) {
+                continue;
+            }
+            // SDL indices can change between the picker and session startup.
+            const auto name = QString::fromUtf8(SDL_GetDisplayName(i));
+            const auto key = QStringLiteral("%1,%2/%3").arg(bounds.x).arg(bounds.y).arg(name);
+            if (SDL_GetDisplayUsableBounds(i, &bounds) != 0) {
+                SDL_GetDisplayBounds(i, &bounds);
+            }
+            result.append(Display{key, bounds, i});
+        }
+        return result;
+    }
+
+    struct Placement {
+        SDL_Rect rect = {};
+        int display = -1;
+        bool shared = false;
+    };
+
+    using Placements = std::array<Placement, LI_MAX_VIDEO_STREAMS>;
+
+    static Placements place(const QVector<Display>& screens, int initialDisplay,
+                            const QStringList& requests, const LI_VIDEO_TRACK* tracks)
+    {
+        Placements result = {};
+        if (screens.isEmpty() || requests.size() > LI_MAX_VIDEO_STREAMS) {
+            return result;
+        }
+        QVector<QVector<int>> groups(screens.size());
+        int first = 0;
+        for (int d = 0; d < screens.size(); d++) {
+            if (screens[d].index == initialDisplay) {
+                first = d;
+            }
+        }
+        // Reserve all explicit choices before assigning automatic or stale ones.
+        for (int i = 0; i < requests.size(); i++) {
+            for (int d = 0; d < screens.size(); d++) {
+                if (requests[i] == screens[d].key) {
+                    groups[d].append(i);
+                    result[i].display = screens[d].index;
+                    break;
+                }
+            }
+        }
+        for (int i = 0; i < requests.size(); i++) {
+            if (result[i].display >= 0) {
+                continue;
+            }
+            int target = first;
+            for (int d = 0; d < screens.size(); d++) {
+                if (groups[d].size() < groups[target].size()) {
+                    target = d;
+                }
+            }
+            groups[target].append(i);
+            result[i].display = screens[target].index;
+        }
+        for (int d = 0; d < screens.size(); d++) {
+            const auto& group = groups[d];
+            std::array<LI_VIDEO_TRACK, LI_MAX_VIDEO_STREAMS> modes = {};
+            for (int j = 0; j < group.size(); j++) {
+                modes[j] = tracks[group[j]];
+            }
+            const auto tiles = layout(screens[d].bounds, modes.data(), int(group.size()));
+            for (int j = 0; j < group.size(); j++) {
+                auto& placement = result[group[j]];
+                placement.rect = tiles[j];
+                placement.shared = group.size() > 1;
+            }
+        }
+        return result;
+    }
 
     // All windows must share one grid even when their aspect ratios differ.
     static Tiles layout(SDL_Rect bounds, const LI_VIDEO_TRACK* tracks, int count)

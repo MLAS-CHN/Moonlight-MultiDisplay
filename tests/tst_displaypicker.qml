@@ -52,6 +52,42 @@ Item {
             compare(selection.signalArguments[0][1][7].bitrateKbps, 1000)
         }
 
+        function test_localDisplays() {
+            var screens = [{key: "left", label: "Left"}, {key: "right", label: "Right"}]
+            dialog.choose([0, 2], {0: {localDisplay: "right"}, 2: {localDisplay: "gone"}}, screens)
+            tryCompare(dialog, "opened", true)
+            dialog.toggleDevice(2)
+            var first = findChild(dialog.contentItem, "localDisplay0")
+            var second = findChild(dialog.contentItem, "localDisplay2")
+            compare(first.currentIndex, 2)
+            compare(second.currentIndex, 3)
+            second.currentIndex = 1
+            dialog.accept()
+            tryCompare(dialog, "visible", false)
+            var profiles = selection.signalArguments[0][1]
+            compare(profiles[0].localDisplay, "right")
+            compare(profiles[2].localDisplay, "left")
+            dialog.choose([0, 2], profiles, screens.reverse())
+            tryCompare(dialog, "opened", true)
+            compare(findChild(dialog.contentItem, "localDisplay0").currentIndex, 1)
+            compare(findChild(dialog.contentItem, "localDisplay2").currentIndex, 2)
+        }
+
+        function test_disconnectedScreen() {
+            dialog.choose([0], {0: {localDisplay: "gone"}}, [{key: "right", label: "Right"}])
+            tryCompare(dialog, "opened", true)
+            dialog.accept()
+            tryCompare(dialog, "visible", false)
+            compare(selection.signalArguments[0][1][0].localDisplay, "gone")
+            dialog.choose([0], selection.signalArguments[0][1], [{key: "gone", label: "Reconnected"}])
+            tryCompare(dialog, "opened", true)
+            var target = findChild(dialog.contentItem, "localDisplay0")
+            compare(target.currentText, "Reconnected")
+            target.currentIndex = 0
+            dialog.accept()
+            verify(!selection.signalArguments[1][1][0].localDisplay)
+        }
+
         function test_profiles() {
             dialog.choose([0, 2], {2: {width: 1400, height: 1050, fps: 60, bitrateKbps: 40000}})
             tryCompare(dialog, "opened", true)

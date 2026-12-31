@@ -8,6 +8,7 @@
 
 #include "streaming/session.h"
 #include "streaming/streamutils.h"
+#include "streaming/video/windowrouter.h"
 
 #ifdef Q_OS_WIN32
 #define WIN32_LEAN_AND_MEAN
@@ -223,6 +224,25 @@ void SystemProperties::waitForAsyncLoad()
     if (systemPropertyQueryThread) {
         updateDecoderProperties();
     }
+}
+
+QVariantList SystemProperties::localDisplays()
+{
+    waitForAsyncLoad();
+    QVariantList choices;
+    if (SDL_InitSubSystem(SDL_INIT_VIDEO) != 0) {
+        return choices;
+    }
+    const auto screens = VideoWindowRouter::displays();
+    for (const auto& screen : screens) {
+        SDL_DisplayMode mode = {};
+        SDL_GetDesktopDisplayMode(screen.index, &mode);
+        const auto label = tr("Screen %1 · %2 × %3 · %4 Hz")
+                .arg(screen.index + 1).arg(mode.w).arg(mode.h).arg(mode.refresh_rate);
+        choices.append(QVariantMap{{"key", screen.key}, {"label", label}});
+    }
+    SDL_QuitSubSystem(SDL_INIT_VIDEO);
+    return choices;
 }
 
 void SystemProperties::refreshDisplays()

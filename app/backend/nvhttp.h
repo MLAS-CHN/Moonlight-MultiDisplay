@@ -27,6 +27,7 @@ struct NvDisplayRequest
     int height = 0;
     int fps = 0;
     int bitrateKbps = 0;
+    QString localDisplay;
 
     bool valid() const
     {
@@ -40,7 +41,8 @@ struct NvDisplayRequest
 
     QVariantMap settings() const
     {
-        return {{"width", width}, {"height", height}, {"fps", fps}, {"bitrateKbps", bitrateKbps}};
+        return {{"width", width}, {"height", height}, {"fps", fps}, {"bitrateKbps", bitrateKbps},
+                {"localDisplay", localDisplay}};
     }
 
     bool load(const QVariantMap& values)
@@ -54,6 +56,7 @@ struct NvDisplayRequest
         height = read("height");
         fps = read("fps");
         bitrateKbps = read("bitrateKbps");
+        localDisplay = values.value("localDisplay").toString();
         return valid();
     }
 };

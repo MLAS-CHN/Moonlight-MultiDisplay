@@ -130,7 +130,7 @@ Session* AppModel::createSessionForApp(int appId, const QVariantList& devices, c
                 if (!settings.contains(key)) {
                     continue;
                 }
-                if (display.width || display.height || display.fps || display.bitrateKbps) {
+                if (display.width || display.height || display.fps || display.bitrateKbps || !display.localDisplay.isEmpty()) {
                     saved.setValue(key, display.settings());
                 }
                 else {

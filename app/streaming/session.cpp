@@ -2062,9 +2062,10 @@ void Session::exec()
     // We always want a resizable window with High DPI enabled
     Uint32 defaultWindowFlags = SDL_WINDOW_ALLOW_HIGHDPI | SDL_WINDOW_RESIZABLE;
 
-    const bool mapped = m_Displays.size() > 1;
-    if (mapped) {
-        m_IsFullScreen = false;
+    const bool mapped = m_Displays.size() > 1 || !m_Displays.first().localDisplay.isEmpty();
+    if (m_Displays.size() > 1) {
+        // Exclusive display mode changes can minimize the other stream on focus changes.
+        m_FullScreenFlag = SDL_WINDOW_FULLSCREEN_DESKTOP;
     }
 
     // If we're starting in windowed mode and the Moonlight GUI is maximized or
@@ -2103,11 +2104,14 @@ void Session::exec()
 #endif
 
     VideoWindowRouter router;
-    VideoWindowRouter::Tiles tiles = {};
+    VideoWindowRouter::Placements placements = {};
     if (mapped) {
-        SDL_Rect available = {};
-        SDL_GetDisplayUsableBounds(initialDisplay, &available);
-        tiles = VideoWindowRouter::layout(available, m_StreamConfig.videoStreams, int(m_Displays.size()));
+        QStringList requests;
+        for (const auto& display : m_Displays) {
+            requests.append(display.localDisplay);
+        }
+        placements = VideoWindowRouter::place(VideoWindowRouter::displays(), initialDisplay,
+                                               requests, m_StreamConfig.videoStreams);
     }
     for (int i = 0; i < m_Displays.size(); i++) {
         auto& output = m_Views[i];
@@ -2116,7 +2120,7 @@ void Session::exec()
             title += tr(" - Display %1").arg(m_Displays[i].id + 1).toStdString();
         }
         if (mapped) {
-            const auto& tile = tiles[i];
+            const auto& tile = placements[i].rect;
             if (tile.w > 0 && tile.h > 0) {
                 x = tile.x;
                 y = tile.y;
@@ -2164,10 +2168,24 @@ void Session::exec()
     }
 #endif
 
-    updateOptimalWindowDisplayMode();
-    if (m_IsFullScreen) {
-        SDL_SetWindowFullscreen(view().window, m_FullScreenFlag);
+    // Enter fullscreen last on the first stream so it receives initial focus.
+    bool enteredFullscreen = false;
+    for (int i = int(m_Displays.size()) - 1; i >= 0; i--) {
+        LiSelectVideoStream(i);
+        updateOptimalWindowDisplayMode();
+        const auto& placement = placements[i];
+        if (!m_IsFullScreen || placement.shared ||
+            (mapped && (placement.display < 0 || view().displayIndex != placement.display))) {
+            continue;
+        }
+        if (SDL_SetWindowFullscreen(view().window, m_FullScreenFlag) == 0) {
+            enteredFullscreen = true;
+        }
+        else {
+            SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "Fullscreen failed on stream %d: %s", i, SDL_GetError());
+        }
     }
+    m_IsFullScreen = enteredFullscreen;
 
     bool needsFirstEnterCapture = false;
     bool needsPostDecoderCreationCapture = false;

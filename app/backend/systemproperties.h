@@ -3,6 +3,7 @@
 #include <QObject>
 #include <QRect>
 #include <QThread>
+#include <QVariant>
 
 #include "SDL_compat.h"
 
@@ -43,6 +44,7 @@ public:
     Q_INVOKABLE void startAsyncLoad();
     Q_INVOKABLE void waitForAsyncLoad();
     Q_INVOKABLE void refreshDisplays();
+    Q_INVOKABLE QVariantList localDisplays();
 
 signals:
     void unmappedGamepadsChanged();

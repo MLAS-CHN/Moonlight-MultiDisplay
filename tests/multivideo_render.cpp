@@ -33,11 +33,12 @@ class SessionVideoTest {
         QQmlEngine::setObjectOwnership(&model, QQmlEngine::CppOwnership);
         engine.globalObject().setProperty("model", engine.newQObject(&model));
         auto result = engine.evaluate(
-            "model.createSessionForApp(7, [2,0], {2:{width:1400,height:1050,fps:60,bitrateKbps:40000},"
+            "model.createSessionForApp(7, [2,0], {2:{width:1400,height:1050,fps:60,bitrateKbps:40000,localDisplay:'left'},"
             "0:{bitrateKbps:350000}})");
         auto* session = qobject_cast<Session*>(result.toQObject());
         assert(session && session->m_Displays.size() == 2);
         assert(session->m_Displays[0].id == 2 && session->m_Displays[0].width == 1400);
+        assert(session->m_Displays[0].localDisplay == "left");
         assert(session->m_Displays[1].id == 0 && session->m_Displays[1].bitrateKbps == 350000);
         const auto saved = model.displaySettings();
         assert(saved.size() == 2 && saved["2"].toMap() == session->m_Displays[0].settings());
@@ -56,6 +57,36 @@ class SessionVideoTest {
 
     static void checkLayout()
     {
+        const QVector<VideoWindowRouter::Display> screens = {
+            {"right", {0, 0, 2560, 1400}, 0}, {"left", {-1400, 0, 1400, 1010}, 2}
+        };
+        LI_VIDEO_TRACK modes[3] = {};
+        for (auto& mode : modes) {
+            mode.width = 1920;
+            mode.height = 1080;
+        }
+        auto placement = VideoWindowRouter::place(screens, 2, {"", ""}, modes);
+        assert(placement[0].display == 2 && placement[0].rect.x < 0 && !placement[0].shared);
+        assert(placement[1].display == 0 && placement[1].rect.x >= 0 && !placement[1].shared);
+        placement = VideoWindowRouter::place(screens, 0, {"missing", "right"}, modes);
+        assert(placement[0].display == 2 && placement[1].display == 0);
+        placement = VideoWindowRouter::place(screens, 0, {"left", "", "left"}, modes);
+        assert(placement[0].shared && !placement[1].shared && placement[2].shared);
+        assert(!SDL_HasIntersection(&placement[0].rect, &placement[2].rect));
+        placement = VideoWindowRouter::place({screens[0]}, 0, {"", "left"}, modes);
+        assert(placement[0].shared && placement[1].shared);
+        assert(!SDL_HasIntersection(&placement[0].rect, &placement[1].rect));
+
+        const auto local = VideoWindowRouter::displays();
+        assert(!local.isEmpty());
+        for (const auto& screen : local) {
+            placement = VideoWindowRouter::place(local, 0, {screen.key}, modes);
+            const auto& rect = placement[0].rect;
+            SDL_Window* window = SDL_CreateWindow("Placement", rect.x, rect.y, rect.w, rect.h, SDL_WINDOW_HIDDEN);
+            assert(window && SDL_GetWindowDisplayIndex(window) == screen.index);
+            fprintf(stderr, "Verified local screen %d at %d,%d\n", screen.index, rect.x, rect.y);
+            SDL_DestroyWindow(window);
+        }
         for (SDL_Rect bounds : {SDL_Rect{-1920, 0, 1920, 1040}, SDL_Rect{0, -1920, 1080, 1920}}) {
             for (int count = 2; count <= LI_MAX_VIDEO_STREAMS; count++) {
                 LI_VIDEO_TRACK tracks[LI_MAX_VIDEO_STREAMS] = {};

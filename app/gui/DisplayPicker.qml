@@ -9,6 +9,7 @@ NavigableDialog {
     property int defaultHeight
     property int defaultFps
     property int budgetKbps
+    property var targets: []
     readonly property real columnWidth: Math.floor((contentWidth - 152) / 4)
     readonly property bool valid: {
         if (!selection.length || choices.count !== devices.length)
@@ -26,8 +27,12 @@ NavigableDialog {
     contentWidth: Math.min(600, Math.max(360, stackView.width - 64))
     standardButtons: Dialog.Ok | Dialog.Cancel
 
-    function choose(available, settings) {
+    function choose(available, settings, screens) {
         var saved = settings || {}
+        var options = [{key: "", label: qsTr("Automatic")}]
+        for (var j = 0; screens && j < screens.length; j++)
+            options.push(screens[j])
+        targets = options
         list.contentY = 0
         devices = available
         selection = available.length ? [available[0]] : []
@@ -116,6 +121,20 @@ NavigableDialog {
                                 list.contentY = y + height - list.height
                         }
                         function load(profile) {
+                            var options = dialog.targets.slice()
+                            var target = 0
+                            if (profile.localDisplay) {
+                                for (var j = 1; j < options.length; j++) {
+                                    if (options[j].key === profile.localDisplay)
+                                        target = j
+                                }
+                                if (!target) {
+                                    target = options.length
+                                    options.push({key: profile.localDisplay, label: qsTr("Disconnected (use automatic placement)")})
+                                }
+                            }
+                            destination.model = options
+                            destination.currentIndex = target
                             for (var i = 0; i < inputs.count; i++) {
                                 var field = inputs.itemAt(i)
                                 field.text = profile[field.key] || ""
@@ -127,6 +146,8 @@ NavigableDialog {
                                 var field = inputs.itemAt(i)
                                 profile[field.key] = Number(field.text)
                             }
+                            if (destination.currentIndex > 0)
+                                profile.localDisplay = destination.model[destination.currentIndex].key
                             return profile
                         }
                         Row {
@@ -172,6 +193,22 @@ NavigableDialog {
                                     color: valid ? palette.text : "#e64b45"
                                     onActiveFocusChanged: if (activeFocus) row.reveal()
                                 }
+                            }
+                        }
+                        Row {
+                            visible: row.selected && destination.count > 1
+                            spacing: 4
+                            Label {
+                                width: 124
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: qsTr("Local screen")
+                            }
+                            ComboBox {
+                                id: destination
+                                objectName: "localDisplay" + row.device
+                                width: dialog.contentWidth - 144
+                                textRole: "label"
+                                onActiveFocusChanged: if (activeFocus) row.reveal()
                             }
                         }
                     }

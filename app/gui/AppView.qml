@@ -4,6 +4,7 @@ import QtQuick.Controls.Material 2.2
 
 import AppModel 1.0
 import StreamingPreferences 1.0
+import SystemProperties 1.0
 import ComputerManager 1.0
 import SdlGamepadKeyNavigation 1.0
 
@@ -268,7 +269,7 @@ CenteredGridView {
                 displayDialog.appId = model.appid
                 displayDialog.appName = model.name
                 displayDialog.quitExisting = quitExistingApp
-                displayDialog.choose(devices, appModel.displaySettings())
+                displayDialog.choose(devices, appModel.displaySettings(), SystemProperties.localDisplays())
             }
         }
 
