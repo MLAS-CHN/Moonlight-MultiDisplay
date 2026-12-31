@@ -122,6 +122,7 @@ public:
     QString gfeVersion;
     QString appVersion;
     QVector<NvDisplayMode> displayModes;
+    NvMonitorCapabilities monitors;
     int maxLumaPixelsHEVC = 0;
     int serverCodecModeSupport = 0;
     QString gpuModel;

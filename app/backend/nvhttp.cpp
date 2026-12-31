@@ -337,15 +337,41 @@ NvHTTP::quitApp()
 }
 
 QVector<NvDisplayMode>
-NvHTTP::getDisplayModeList(QString serverInfo)
+NvHTTP::getDisplayModeList(QString serverInfo, NvMonitorCapabilities* monitors)
 {
     QXmlStreamReader xmlReader(serverInfo);
     configureXmlReader(xmlReader);
     QVector<NvDisplayMode> modes;
+    NvMonitorCapabilities advertised {-1, -1, -1};
+    bool valid = true;
+    auto readMonitorField = [&](int& field) {
+        const auto text = xmlReader.readElementText();
+        if (field != -1 || text.isEmpty() || text.size() > 3) {
+            valid = false;
+            return;
+        }
+        field = 0;
+        for (const QChar ch : text) {
+            if (ch < QLatin1Char('0') || ch > QLatin1Char('9')) {
+                valid = false;
+                return;
+            }
+            field = field * 10 + ch.unicode() - '0';
+        }
+    };
 
     if (xmlReader.readNextStartElement() && XML_NAME_EQUALS(xmlReader.name(), "root")) {
         while (xmlReader.readNextStartElement()) {
-            if (XML_NAME_EQUALS(xmlReader.name(), "SupportedDisplayMode")) {
+            if (XML_NAME_EQUALS(xmlReader.name(), "MultiVideoVersion")) {
+                readMonitorField(advertised.version);
+            }
+            else if (XML_NAME_EQUALS(xmlReader.name(), "MonitorCount")) {
+                readMonitorField(advertised.count);
+            }
+            else if (XML_NAME_EQUALS(xmlReader.name(), "MonitorMask")) {
+                readMonitorField(advertised.mask);
+            }
+            else if (XML_NAME_EQUALS(xmlReader.name(), "SupportedDisplayMode")) {
                 while (xmlReader.readNextStartElement()) {
                     if (XML_NAME_EQUALS(xmlReader.name(), "DisplayMode")) {
                         NvDisplayMode mode = {};
@@ -385,6 +411,12 @@ NvHTTP::getDisplayModeList(QString serverInfo)
         modes.clear();
     }
 
+    if (monitors) {
+        valid = valid && !xmlReader.hasError() && advertised.version == 1 &&
+                advertised.count >= 2 && advertised.count <= 8 &&
+                advertised.mask >= 0 && advertised.mask < (1 << advertised.count);
+        *monitors = valid ? advertised : NvMonitorCapabilities{};
+    }
     return modes;
 }
 
