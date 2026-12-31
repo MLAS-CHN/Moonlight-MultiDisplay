@@ -14,7 +14,7 @@ void testRender(int argc, char** argv);
 static PLT_THREAD serverThread;
 static atomic_uint observed;
 enum { START0 = 1, START1 = 2, START_B = 4, IDR1 = 8, ABS0 = 16, ABS1 = 32, REL = 64, HDR1 = 128,
-       RFI0 = 256, LTR1 = 512 };
+       RFI0 = 256, LTR1 = 512, FEC0 = 1024, FEC1 = 2048 };
 
 static void hdrChanged(bool enabled) {
     assert(enabled && LiGetVideoStreamIndex() == 1);
@@ -81,6 +81,11 @@ static void serveControl(void* context) {
             else if (inner == 0x0350) {
                 assert(size == 16 && body[4] && le16(body + 8) == 11);
                 atomic_fetch_or(&observed, LTR1);
+            }
+            else if (inner == SS_FRAME_FEC_PTYPE) {
+                assert(size == 8 + sizeof(SS_FRAME_FEC_STATUS));
+                assert(body[8] == 20 + body[4]);
+                atomic_fetch_or(&observed, body[4] ? FEC1 : FEC0);
             }
             else if (inner == 0x0206) {
                 assert(size >= 20 && body[12] == 5 && body[17] == 10 + body[4]);
@@ -184,10 +189,17 @@ int main(int argc, char** argv) {
             LiRequestIdrFrame();
             connectionReceivedCompleteFrame(11, true);
             assert(LiSelectVideoStream(0));
+            SS_FRAME_FEC_STATUS status = {0};
+            status.frameIndex = 20;
+            connectionSendFrameFecStatus(&status);
+            assert(LiSelectVideoStream(1));
+            status.frameIndex = 21;
+            connectionSendFrameFecStatus(&status);
+            assert(LiSelectVideoStream(0));
         }
         uint64_t timeout = PltGetMillis() + 3000;
         unsigned expected = videoStreamCount() == 1 ? START0 | START_B :
-            START0 | START1 | START_B | IDR1 | ABS0 | ABS1 | REL | HDR1 | RFI0 | LTR1;
+            START0 | START1 | START_B | IDR1 | ABS0 | ABS1 | REL | HDR1 | RFI0 | LTR1 | FEC0 | FEC1;
         while (atomic_load(&observed) != expected) {
             if (PltGetMillis() > timeout) {
                 fprintf(stderr, "Control events received: %x\n", atomic_load(&observed));
