@@ -106,6 +106,7 @@ private:
 
     static int decoderThreadProcThunk(void* context);
 
+    const int m_StreamIndex = LiGetVideoStreamIndex();
     AVPacket* m_Pkt;
     AVCodecContext* m_VideoDecoderCtx;
     enum AVPixelFormat m_RequiredPixelFormat;

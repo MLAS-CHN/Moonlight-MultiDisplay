@@ -7,6 +7,16 @@
 #include <QSize>
 
 #define SDL_CODE_FRAME_READY 0
+#define SDL_CODE_VIDEO_RESET 1
+
+inline bool pushVideoEvent(int code, int streamIndex)
+{
+    SDL_Event event = {};
+    event.type = SDL_USEREVENT;
+    event.user.code = code;
+    event.user.data1 = reinterpret_cast<void*>(static_cast<uintptr_t>(streamIndex));
+    return SDL_PushEvent(&event) == 1;
+}
 
 #define MAX_SLICES 4
 

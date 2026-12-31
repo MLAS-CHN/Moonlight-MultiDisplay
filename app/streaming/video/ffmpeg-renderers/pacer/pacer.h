@@ -67,6 +67,7 @@ private:
     QWaitCondition m_RenderQueueNotEmpty;
     QWaitCondition m_PacingQueueNotEmpty;
     QWaitCondition m_VsyncSignalled;
+    const int m_StreamIndex = LiGetVideoStreamIndex();
     SDL_Thread* m_RenderThread;
     SDL_Thread* m_VsyncThread;
     AVFrame* m_DeferredFreeFrame;

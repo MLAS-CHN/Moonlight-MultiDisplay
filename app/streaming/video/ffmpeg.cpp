@@ -1799,7 +1799,10 @@ int FFmpegVideoDecoder::decoderThreadProcThunk(void *context)
 }
 
 void FFmpegVideoDecoder::decoderThreadProc()
-{
+{    if (!LiSelectVideoStream(m_StreamIndex)) {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Invalid decoder stream %d", m_StreamIndex);
+        return;
+    }
     while (!SDL_AtomicGet(&m_DecoderThreadShouldQuit)) {
         if (m_FramesIn == m_FramesOut) {
             VIDEO_FRAME_HANDLE handle;

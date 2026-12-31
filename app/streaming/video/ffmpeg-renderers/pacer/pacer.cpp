@@ -115,6 +115,9 @@ void Pacer::renderOnMainThread()
 int Pacer::vsyncThread(void *context)
 {
     Pacer* me = reinterpret_cast<Pacer*>(context);
+    if (!LiSelectVideoStream(me->m_StreamIndex)) {
+        return -1;
+    }
 
 #if SDL_VERSION_ATLEAST(2, 0, 9)
     SDL_SetThreadPriority(SDL_THREAD_PRIORITY_TIME_CRITICAL);
@@ -169,6 +172,9 @@ int Pacer::vsyncThread(void *context)
 int Pacer::renderThread(void* context)
 {
     Pacer* me = reinterpret_cast<Pacer*>(context);
+    if (!LiSelectVideoStream(me->m_StreamIndex)) {
+        return -1;
+    }
 
     if (SDL_SetThreadPriority(SDL_THREAD_PRIORITY_HIGH) < 0) {
         SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
@@ -241,12 +247,8 @@ void Pacer::enqueueFrameForRenderingAndUnlock(AVFrame *frame)
         m_RenderQueueNotEmpty.wakeOne();
     }
     else {
-        SDL_Event event;
-
-        // For main thread rendering, we'll push an event to trigger a callback
-        event.type = SDL_USEREVENT;
-        event.user.code = SDL_CODE_FRAME_READY;
-        SDL_PushEvent(&event);
+        // Vsync callbacks may be delivered on a platform-owned thread.
+        pushVideoEvent(SDL_CODE_FRAME_READY, m_StreamIndex);
     }
 }
 
