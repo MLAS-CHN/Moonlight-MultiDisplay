@@ -17,9 +17,9 @@ def frame(index, part=0, count=1):
 
 
 def run(executable, case, encoded=None):
-    legacy = case == "legacy"
+    legacy = case in ("legacy", "fec-recovery", "fec-failure")
     single = case == "single-secondary"
-    reject = case not in ("legacy", "success", "rollback", "single-secondary", "deferred")
+    reject = not legacy and case not in ("success", "rollback", "single-secondary", "deferred")
     with contextlib.ExitStack() as stack:
         def bind(kind):
             sock = stack.enter_context(socket.socket(socket.AF_INET, kind))
@@ -145,6 +145,21 @@ def run(executable, case, encoded=None):
             for i in reversed(range(count)):
                 if not legacy:
                     video[1-i].sendto(frame(1-i), peers[i])
+                elif case == "fec-recovery":
+                    # One data shard and one identical parity shard. Lose the data.
+                    parity = bytearray(frame(i))
+                    struct.pack_into("!H", parity, 2, 1)
+                    struct.pack_into("<I", parity, 28, (1 << 22) | (1 << 12) | (100 << 4))
+                    video[i].sendto(parity, peers[i])
+                elif case == "fec-failure":
+                    # Abandon two missing data shards when the next IDR arrives.
+                    partial = bytearray(frame(i, 0, 3))
+                    struct.pack_into("<I", partial, 28, (3 << 22) | (20 << 4))
+                    video[i].sendto(partial, peers[i])
+                    next_idr = bytearray(frame(i))
+                    struct.pack_into("!HI", next_idr, 2, 4, 91500)
+                    struct.pack_into("<II", next_idr, 16, 3 << 8, 2)
+                    video[i].sendto(next_idr, peers[i])
                 else:
                     video[i].sendto(frame(i), peers[i])
             if encoded:
@@ -189,7 +204,7 @@ if __name__ == "__main__":
         from pathlib import Path
         run(sys.argv[1], "success", [Path(path).read_bytes() for path in sys.argv[2:]])
         sys.exit(0)
-    for scenario in ("success", "deferred", "legacy", "single-secondary", "rollback", "offline", "missing-version", "duplicate-mask",
+    for scenario in ("success", "deferred", "legacy", "fec-recovery", "fec-failure", "single-secondary", "rollback", "offline", "missing-version", "duplicate-mask",
                      "bad-port", "missing-port", "duplicate-port", "duplicate-token", "wrong-stream",
                      "wrong-monitor", "duplicate-header", "audio-port", "audio-token", "control-port",
                      "control-audio", "control-video", "control-session", "control-data"):

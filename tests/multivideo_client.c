@@ -134,7 +134,9 @@ int main(int argc, char** argv) {
     AppVersionQuad[2] = 450;
     AppVersionQuad[3] = -1;
     RtspPortNumber = (uint16_t)atoi(argv[1]);
-    bool legacy = !strcmp(argv[2], "legacy");
+    bool recovery = !strcmp(argv[2], "fec-recovery");
+    bool failure = !strcmp(argv[2], "fec-failure");
+    bool legacy = recovery || failure || !strcmp(argv[2], "legacy");
     bool single = !strcmp(argv[2], "single-secondary");
     bool deferred = !strcmp(argv[2], "deferred");
     failSecond = !strcmp(argv[2], "rollback");
@@ -240,7 +242,7 @@ int main(int argc, char** argv) {
                     assert(PltGetMillis() < deadline);
                     PltSleepMs(1);
                 }
-                assert(unit->frameNumber == 1 && unit->frameType == FRAME_TYPE_IDR);
+                assert(unit->frameNumber == (failure ? 2 : 1) && unit->frameType == FRAME_TYPE_IDR);
                 assert(unit->fullLength == (legacy ? 4 : 2012));
                 int offset = 0;
                 for (PLENTRY entry = unit->bufferList; entry; entry = entry->next) {
@@ -266,8 +268,10 @@ int main(int argc, char** argv) {
                 LiCompleteVideoFrame(handle, DR_OK);
                 RTP_VIDEO_STATS stats;
                 LiGetRTPVideoStats(&stats);
-                assert(stats.packetCountVideo == (legacy ? 1 : 3));
-                assert(stats.byteCountReceived == stats.packetCountVideo * 1040);
+                assert(stats.packetCountVideo == (failure ? 4 : legacy ? 1 : 3));
+                assert(stats.packetCountFecRecovered == (recovery ? 1 : 0));
+                assert(stats.packetCountFecFailed == (failure ? 2 : 0));
+                assert(stats.byteCountReceived == (failure ? 2 : stats.packetCountVideo) * 1040);
             }
 #endif
             stopVideoStream();
